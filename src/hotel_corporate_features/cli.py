@@ -9,6 +9,7 @@ from typing import Sequence
 from hotel_corporate_features.config_loader import load_runtime_config
 from hotel_corporate_features.http_server import create_http_server
 from hotel_corporate_features.pipeline import CorporateHotelRecommendationPipeline
+from hotel_corporate_features.team_room_rebalance import TeamRoomPlan
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
@@ -40,6 +41,28 @@ def build_argument_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--host", default=None, help="Bind host address")
     serve_parser.add_argument("--port", type=int, default=None, help="Bind TCP port")
     serve_parser.add_argument("--history", default=None, help="Optional JSONL historical events to preload")
+
+    team_inventory_parser = subparsers.add_parser(
+        "team-inventory-sync", help="Upsert team room inventory snapshots (version guarded)"
+    )
+    team_inventory_parser.add_argument("--input", required=True, help="JSON file with an 'inventory' list")
+
+    team_withdrawal_parser = subparsers.add_parser(
+        "team-withdrawal", help="Record an effective supplier room withdrawal event"
+    )
+    team_withdrawal_parser.add_argument("--input", required=True, help="JSON file describing the withdrawal")
+
+    team_plan_parser = subparsers.add_parser(
+        "team-plan", help="Build a bookable per-cap team room plan (kept/swapped/refilled)"
+    )
+    team_plan_parser.add_argument("--input", required=True, help="Team rebalance request JSON file")
+    team_plan_parser.add_argument("--output", default=None, help="Optional path to save the plan JSON")
+
+    team_confirm_parser = subparsers.add_parser(
+        "team-confirm", help="Atomically confirm a team room plan with idempotency key"
+    )
+    team_confirm_parser.add_argument("--plan", required=True, help="Plan JSON file returned by team-plan")
+    team_confirm_parser.add_argument("--idempotency-key", required=True, help="Client-generated idempotency key")
 
     subparsers.add_parser("health", help="Print runtime health, WAL journal modes, and active codec hash")
     return parser
@@ -112,6 +135,34 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             )
             result_dict["audit_snapshot_export"] = exported.to_dict()
         _emit_json(result_dict, output_path=args.output)
+        return 0
+
+    if args.command == "team-inventory-sync":
+        payload = _load_json_file(args.input)
+        inventory = payload.get("inventory") or payload.get("records")
+        if not isinstance(inventory, list):
+            raise ValueError("Input JSON must contain an 'inventory' list")
+        pipeline.sync_team_room_inventory(inventory)
+        _emit_json({"synced_count": len(inventory)})
+        return 0
+
+    if args.command == "team-withdrawal":
+        payload = _load_json_file(args.input)
+        withdrawal = pipeline.record_supplier_withdrawal(payload)
+        _emit_json(withdrawal)
+        return 0
+
+    if args.command == "team-plan":
+        payload = _load_json_file(args.input)
+        plan = pipeline.plan_team_rooms(payload)
+        _emit_json(plan.to_dict(), output_path=args.output)
+        return 0
+
+    if args.command == "team-confirm":
+        plan_payload = _load_json_file(args.plan)
+        plan = TeamRoomPlan.from_dict(plan_payload)
+        confirmation = pipeline.confirm_team_room_plan(plan, args.idempotency_key)
+        _emit_json(confirmation.to_dict())
         return 0
 
     if args.command == "serve":

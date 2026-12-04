@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+import urllib.error
 from urllib.request import Request, urlopen
 
 from hotel_corporate_features.cli import run_cli
@@ -169,6 +170,199 @@ class TestEndToEndWorkflow(unittest.TestCase):
         self.assertTrue(audit_json.is_file())
         parsed = json.loads(out_json.read_text(encoding="utf-8"))
         self.assertEqual(parsed["ranking"]["ranking_status"], "ok")
+
+    # ------------------------------------------------------------------ #
+    # M8 team room rebalance HTTP + CLI integration
+    # ------------------------------------------------------------------ #
+    def _team_payload(self, team_id: str) -> dict:
+        return {
+            "team_id": team_id,
+            "request_id": f"REQ-{team_id}",
+            "as_of_timestamp": "2026-12-04T10:00:00+00:00",
+            "members": [
+                {
+                    "member_id": f"{team_id}-M1",
+                    "employee_grade": "L2",
+                    "max_nightly_cap": "600.00",
+                    "max_commute_km": "8.00",
+                    "require_free_cancel": True,
+                }
+            ],
+        }
+
+    def _http(self, server, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        port = server.server_address[1]
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = Request(
+            f"http://127.0.0.1:{port}{path}",
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method=method,
+        )
+        try:
+            with urlopen(req, timeout=5) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def test_team_room_http_plan_confirm_idempotent_retry_and_stale_guard(self) -> None:
+        server = create_http_server(self.pipeline, host="127.0.0.1", port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status, body = self._http(
+                server,
+                "POST",
+                "/api/v1/team-rooms/inventory/sync",
+                {
+                    "inventory": [
+                        {
+                            "hotel_id": "H1",
+                            "room_plan_id": "RLAST",
+                            "hotel_name": "Last",
+                            "contract_rate_cny": "350.00",
+                            "refund_policy_code": "free_anytime",
+                            "commute_distance_km": 1.0,
+                            "available_count": 1,
+                            "inventory_version": 1,
+                        }
+                    ]
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(body["synced_count"], 1)
+
+            _, plan_a = self._http(server, "POST", "/api/v1/team-rooms/plans", self._team_payload("TA"))
+            _, plan_b = self._http(server, "POST", "/api/v1/team-rooms/plans", self._team_payload("TB"))
+            self.assertEqual(plan_a["plan_status"], "ready")
+
+            status, confirmed = self._http(
+                server,
+                "POST",
+                "/api/v1/team-rooms/confirmations",
+                {"idempotency_key": "HTTP-IDEMP-A", "plan": plan_a},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(confirmed["confirmation_status"], "confirmed")
+
+            # Idempotent replay returns the same confirmation without double holds.
+            status, replay = self._http(
+                server,
+                "POST",
+                "/api/v1/team-rooms/confirmations",
+                {"idempotency_key": "HTTP-IDEMP-A", "plan": plan_a},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(replay["confirmation_status"], "already_confirmed_replayed")
+            self.assertEqual(replay["confirmation_id"], confirmed["confirmation_id"])
+
+            # The competing group loses the last room with a 409 conflict.
+            status, exhausted = self._http(
+                server,
+                "POST",
+                "/api/v1/team-rooms/confirmations",
+                {"idempotency_key": "HTTP-IDEMP-B", "plan": plan_b},
+            )
+            self.assertEqual(status, 409)
+            self.assertEqual(exhausted["error"], "room_inventory_exhausted")
+
+            _, holds = self._http(server, "GET", "/api/v1/team-rooms/holds")
+            self.assertEqual(holds["count"], 1)
+
+            # Late withdrawal invalidates the old plan fingerprint.
+            status, _ = self._http(
+                server,
+                "POST",
+                "/api/v1/team-rooms/withdrawals",
+                {
+                    "withdrawal_id": "HTTP-WD-1",
+                    "hotel_id": "H1",
+                    "room_plan_id": "RLAST",
+                    "withdrawn_count": 1,
+                    "effective_at": "2026-12-05T00:00:00+00:00",
+                    "effective_inventory_version": 2,
+                },
+            )
+            self.assertEqual(status, 200)
+            status, stale = self._http(
+                server,
+                "POST",
+                "/api/v1/team-rooms/confirmations",
+                {"idempotency_key": "HTTP-IDEMP-STALE", "plan": plan_b},
+            )
+            self.assertEqual(status, 409)
+            self.assertEqual(stale["error"], "stale_team_room_plan")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+    def test_cli_team_plan_and_confirm_roundtrip(self) -> None:
+        self.pipeline.sync_team_room_inventory(
+            [
+                {
+                    "hotel_id": "H1",
+                    "room_plan_id": "RA",
+                    "hotel_name": "RA",
+                    "contract_rate_cny": "500.00",
+                    "refund_policy_code": "free_anytime",
+                    "commute_distance_km": 1.0,
+                    "available_count": 2,
+                    "inventory_version": 1,
+                }
+            ]
+        )
+        request_path = self.data_dir / "team_request.json"
+        plan_path = self.data_dir / "team_plan.json"
+        request_path.write_text(
+            json.dumps(
+                {
+                    "team_id": "TEAM-CLI",
+                    "request_id": "REQ-TEAM-CLI",
+                    "as_of_timestamp": "2026-12-04T10:00:00+00:00",
+                    "members": [{"member_id": "M1", "max_nightly_cap": "600.00"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            plan_exit = run_cli(
+                [
+                    "--config-dir",
+                    str(CONFIG_DIR),
+                    "--data-dir",
+                    str(self.data_dir),
+                    "team-plan",
+                    "--input",
+                    str(request_path),
+                    "--output",
+                    str(plan_path),
+                ]
+            )
+        self.assertEqual(plan_exit, 0)
+        self.assertTrue(plan_path.is_file())
+        plan_json = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual(plan_json["plan_status"], "ready")
+
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            confirm_exit = run_cli(
+                [
+                    "--config-dir",
+                    str(CONFIG_DIR),
+                    "--data-dir",
+                    str(self.data_dir),
+                    "team-confirm",
+                    "--plan",
+                    str(plan_path),
+                    "--idempotency-key",
+                    "CLI-IDEMP-1",
+                ]
+            )
+        self.assertEqual(confirm_exit, 0)
+        confirmation = json.loads(buf2.getvalue())
+        self.assertEqual(confirmation["confirmation_status"], "confirmed")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ class RuntimeConfig:
     data_dir: Path
     vault_db_path: Path
     audit_db_path: Path
+    team_room_db_path: Path
     host: str
     port: int
     log_level: str
@@ -63,6 +64,7 @@ def load_runtime_config(
     data_dir: str | Path | None = None,
     vault_db_path: str | Path | None = None,
     audit_db_path: str | Path | None = None,
+    team_room_db_path: str | Path | None = None,
     host: str | None = None,
     port: int | None = None,
 ) -> RuntimeConfig:
@@ -86,6 +88,11 @@ def load_runtime_config(
         or os.environ.get("HCF_AUDIT_DB")
         or (resolved_data_dir / "booking_feature_audit.sqlite3")
     ).resolve()
+    resolved_team_room = Path(
+        team_room_db_path
+        or os.environ.get("HCF_TEAM_ROOM_DB")
+        or (resolved_data_dir / "team_room_inventory.sqlite3")
+    ).resolve()
 
     resolved_host = str(host or os.environ.get("HCF_HOST") or "0.0.0.0")
     resolved_port = int(port if port is not None else os.environ.get("HCF_PORT", "8000"))
@@ -98,6 +105,7 @@ def load_runtime_config(
         data_dir=resolved_data_dir,
         vault_db_path=resolved_vault,
         audit_db_path=resolved_audit,
+        team_room_db_path=resolved_team_room,
         host=resolved_host,
         port=resolved_port,
         log_level=log_level,

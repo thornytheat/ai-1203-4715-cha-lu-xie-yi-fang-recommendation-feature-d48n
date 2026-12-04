@@ -1,0 +1,75 @@
+{
+  "team_id": "TEAM-SHA-ANNUAL-2026",
+  "request_id": "REQ-TEAM-SHA-20261204-001",
+  "as_of_timestamp": "2026-12-04T10:00:00+08:00",
+  "tax_rate": "0.06",
+  "service_fee_rate": "0.025",
+  "members": [
+    {
+      "member_id": "EMP-7001",
+      "employee_grade": "L1",
+      "max_nightly_cap": "420.00",
+      "max_commute_km": "8.00",
+      "require_free_cancel": true,
+      "require_vat_invoice": true,
+      "existing_hotel_id": "HTL-SHA-101",
+      "existing_room_plan_id": "PLAN-ATOUR-CORP-BF1"
+    },
+    {
+      "member_id": "EMP-7002",
+      "employee_grade": "L2",
+      "max_nightly_cap": "680.00",
+      "max_commute_km": "6.00",
+      "require_free_cancel": true,
+      "require_vat_invoice": true,
+      "existing_hotel_id": "HTL-SHA-205",
+      "existing_room_plan_id": "PLAN-HUAZHU-LEG-V1"
+    },
+    {
+      "member_id": "EMP-7003",
+      "employee_grade": "L3",
+      "max_nightly_cap": "920.00",
+      "max_commute_km": "5.50",
+      "require_free_cancel": false,
+      "require_vat_invoice": true
+    }
+  ],
+  "inventory": [
+    {
+      "hotel_id": "HTL-SHA-101",
+      "room_plan_id": "PLAN-ATOUR-CORP-BF1",
+      "hotel_name": "陆家嘴亚朵S协议店",
+      "contract_rate_cny": "380.00",
+      "breakfast_tier": "single",
+      "refund_policy_code": "free_before_18h",
+      "commute_distance_km": 1.6,
+      "vat_invoice_supported": true,
+      "available_count": 3,
+      "inventory_version": 1
+    },
+    {
+      "hotel_id": "HTL-SHA-205",
+      "room_plan_id": "PLAN-HUAZHU-LEG-V1",
+      "hotel_name": "世纪大道全季商务协议店",
+      "contract_rate_cny": "518.50",
+      "breakfast_tier": "double",
+      "refund_policy_code": "free_anytime",
+      "commute_distance_km": 1.2,
+      "vat_invoice_supported": true,
+      "available_count": 2,
+      "inventory_version": 1
+    },
+    {
+      "hotel_id": "HTL-SHA-308",
+      "room_plan_id": "PLAN-ATOUR-NEW-COLD",
+      "hotel_name": "浦东大道新签亚朵协议店",
+      "contract_rate_cny": "548.00",
+      "breakfast_tier": "double",
+      "refund_policy_code": "free_before_18h",
+      "commute_distance_km": 2.3,
+      "vat_invoice_supported": true,
+      "available_count": 4,
+      "inventory_version": 1
+    }
+  ]
+}

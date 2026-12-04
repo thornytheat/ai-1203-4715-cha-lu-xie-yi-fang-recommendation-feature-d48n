@@ -1,0 +1,8 @@
+{
+  "withdrawal_id": "WD-SHA-20261205-001",
+  "hotel_id": "HTL-SHA-205",
+  "room_plan_id": "PLAN-HUAZHU-LEG-V1",
+  "withdrawn_count": 1,
+  "effective_at": "2026-12-05T00:00:00+08:00",
+  "effective_inventory_version": 2
+}

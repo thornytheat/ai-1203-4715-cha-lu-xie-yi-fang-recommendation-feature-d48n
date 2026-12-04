@@ -29,6 +29,11 @@ from hotel_corporate_features.room_bundle_ranker import (
     RoomBundleRankerService,
     RoomRankingResult,
 )
+from hotel_corporate_features.team_room_rebalance import (
+    TeamPlanConfirmation,
+    TeamRoomPlan,
+    TeamRoomRebalanceService,
+)
 from hotel_corporate_features.travel_policy_codec import (
     PolicyResolutionResult,
     TravelPolicyCodecService,
@@ -96,6 +101,7 @@ class CorporateHotelRecommendationPipeline:
             runtime_config.codec_registry.get("fusion_ranking")
         )
         self.audit_service = BookingFeatureAuditService(runtime_config.audit_db_path)
+        self.team_room_service = TeamRoomRebalanceService(runtime_config.team_room_db_path)
 
     @property
     def runtime_config(self) -> RuntimeConfig:
@@ -202,6 +208,28 @@ class CorporateHotelRecommendationPipeline:
             limit=limit,
         )
 
+    # ------------------------------------------------------------------ #
+    # M8: meeting-group room rebalance (team refill / swap / inventory holds)
+    # ------------------------------------------------------------------ #
+    def sync_team_room_inventory(self, raw_items: list[dict[str, Any]]) -> None:
+        self.team_room_service.sync_inventory(raw_items)
+
+    def record_supplier_withdrawal(self, raw: dict[str, Any]) -> dict[str, Any]:
+        return self.team_room_service.apply_supplier_withdrawal(raw)
+
+    def plan_team_rooms(self, payload: dict[str, Any]) -> TeamRoomPlan:
+        return self.team_room_service.plan_team_rooms(payload)
+
+    def confirm_team_room_plan(
+        self,
+        plan: TeamRoomPlan,
+        idempotency_key: str,
+    ) -> TeamPlanConfirmation:
+        return self.team_room_service.confirm_team_plan(plan, idempotency_key)
+
+    def list_team_room_holds(self, *, team_id: str | None = None) -> list[dict[str, Any]]:
+        return self.team_room_service.ledger.list_holds(team_id=team_id)
+
     def health_summary(self) -> dict[str, Any]:
         return {
             "status": "ok",
@@ -211,5 +239,6 @@ class CorporateHotelRecommendationPipeline:
             "feature_config_hash": self.encoder_layer.active_config_hash,
             "vault_journal_mode": self.feature_vault.journal_mode(),
             "audit_journal_mode": self.audit_service.journal_mode(),
+            "team_room_journal_mode": self.team_room_service.ledger.journal_mode(),
             "cache_stats": self.encoder_layer.cache_stats().to_dict(),
         }

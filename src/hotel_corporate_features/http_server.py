@@ -9,6 +9,13 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from hotel_corporate_features.pipeline import CorporateHotelRecommendationPipeline
+from hotel_corporate_features.team_room_rebalance import (
+    RoomInventoryExhaustedError,
+    StaleTeamRoomPlanError,
+    TeamRoomPlan,
+    TeamRoomPlanAlreadyConfirmedError,
+    TeamRoomPlanError,
+)
 
 API_ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "GET", "path": "/healthz", "summary": "Liveness check with WAL and codec hash status"},
@@ -18,6 +25,11 @@ API_ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/v1/recommendations/rank", "summary": "Run full 7-module corporate hotel recommendation"},
     {"method": "GET", "path": "/api/v1/audit/records", "summary": "Query persisted booking feature audit ledger"},
     {"method": "POST", "path": "/api/v1/audit/export", "summary": "Atomically export audit snapshot JSON"},
+    {"method": "POST", "path": "/api/v1/team-rooms/inventory/sync", "summary": "Upsert team room inventory with version guarding"},
+    {"method": "POST", "path": "/api/v1/team-rooms/withdrawals", "summary": "Record an effective supplier room withdrawal"},
+    {"method": "POST", "path": "/api/v1/team-rooms/plans", "summary": "Build a bookable per-cap team room plan (kept/swapped/refilled)"},
+    {"method": "POST", "path": "/api/v1/team-rooms/confirmations", "summary": "Atomically confirm a plan with stale-guard and idempotent retries"},
+    {"method": "GET", "path": "/api/v1/team-rooms/holds", "summary": "List persisted team room holds"},
 ]
 
 
@@ -100,12 +112,33 @@ class CorporateHotelRequestHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if route == "/api/v1/team-rooms/holds":
+                team_id = query.get("team_id", [None])[0]
+                with self.server.pipeline_lock:
+                    holds = self.server.pipeline.list_team_room_holds(team_id=team_id)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"count": len(holds), "holds": holds},
+                )
+                return
+
             self._send_json(
                 HTTPStatus.NOT_FOUND,
                 {"error": "not_found", "path": route},
             )
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad_request", "detail": str(exc)})
+        except TeamRoomPlanError as exc:
+            status = HTTPStatus.CONFLICT
+            if isinstance(exc, StaleTeamRoomPlanError):
+                error_code = "stale_team_room_plan"
+            elif isinstance(exc, RoomInventoryExhaustedError):
+                error_code = "room_inventory_exhausted"
+            elif isinstance(exc, TeamRoomPlanAlreadyConfirmedError):
+                error_code = "team_room_plan_already_confirmed"
+            else:
+                error_code = "team_room_plan_error"
+            self._send_json(status, {"error": error_code, "detail": str(exc)})
         except Exception as exc:
             self._send_json(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -162,9 +195,62 @@ class CorporateHotelRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, exported.to_dict())
                 return
 
+            if route == "/api/v1/team-rooms/inventory/sync":
+                raw_items = body.get("inventory") or body.get("records")
+                if not isinstance(raw_items, list):
+                    raise ValueError("Payload must provide an 'inventory' list")
+                with self.server.pipeline_lock:
+                    self.server.pipeline.sync_team_room_inventory(raw_items)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"synced_count": len(raw_items)},
+                )
+                return
+
+            if route == "/api/v1/team-rooms/withdrawals":
+                with self.server.pipeline_lock:
+                    withdrawal = self.server.pipeline.record_supplier_withdrawal(body)
+                self._send_json(HTTPStatus.OK, withdrawal)
+                return
+
+            if route == "/api/v1/team-rooms/plans":
+                with self.server.pipeline_lock:
+                    plan = self.server.pipeline.plan_team_rooms(body)
+                self._send_json(HTTPStatus.OK, plan.to_dict())
+                return
+
+            if route == "/api/v1/team-rooms/confirmations":
+                idempotency_key = body.get("idempotency_key")
+                if not idempotency_key:
+                    raise ValueError("'idempotency_key' is required for safe retries")
+                plan_payload = body.get("plan")
+                if not isinstance(plan_payload, dict):
+                    raise ValueError("Payload must embed the 'plan' returned by /plans")
+                plan = TeamRoomPlan.from_dict(plan_payload)
+                with self.server.pipeline_lock:
+                    confirmation = self.server.pipeline.confirm_team_room_plan(
+                        plan,
+                        str(idempotency_key),
+                    )
+                self._send_json(HTTPStatus.OK, confirmation.to_dict())
+                return
+
             self._send_json(
                 HTTPStatus.NOT_FOUND,
                 {"error": "not_found", "path": route},
+            )
+        except TeamRoomPlanError as exc:
+            if isinstance(exc, StaleTeamRoomPlanError):
+                error_code = "stale_team_room_plan"
+            elif isinstance(exc, RoomInventoryExhaustedError):
+                error_code = "room_inventory_exhausted"
+            elif isinstance(exc, TeamRoomPlanAlreadyConfirmedError):
+                error_code = "team_room_plan_already_confirmed"
+            else:
+                error_code = "team_room_plan_error"
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error": error_code, "detail": str(exc)},
             )
         except (ValueError, KeyError, json.JSONDecodeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad_request", "detail": str(exc)})
