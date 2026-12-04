@@ -1,0 +1,81 @@
+{
+  "policy_bundle_version": "corp-policy-2026.11",
+  "currency": "CNY",
+  "price_quantization": "0.01",
+  "default_tax_rate": "0.06",
+  "default_service_fee_rate": "0.025",
+  "city_tier_caps": {
+    "tier1": {
+      "L1": "520.00",
+      "L2": "680.00",
+      "L3": "920.00",
+      "EXEC": "1480.00"
+    },
+    "tier2": {
+      "L1": "400.00",
+      "L2": "520.00",
+      "L3": "720.00",
+      "EXEC": "1120.00"
+    },
+    "tier3": {
+      "L1": "320.00",
+      "L2": "420.00",
+      "L3": "560.00",
+      "EXEC": "880.00"
+    }
+  },
+  "policy_windows": [
+    {
+      "rule_id": "POL-T1-2026Q1Q2",
+      "version": "2026.01",
+      "city_tier": "tier1",
+      "employee_grade": "L2",
+      "max_nightly_cap": "650.00",
+      "breakfast_allowance": "60.00",
+      "max_commute_km": "6.50",
+      "require_free_cancel": true,
+      "effective_from": "2026-01-01T00:00:00+08:00",
+      "effective_to": "2026-07-01T00:00:00+08:00",
+      "interval_bounds": "[)"
+    },
+    {
+      "rule_id": "POL-T1-2026H2",
+      "version": "2026.07",
+      "city_tier": "tier1",
+      "employee_grade": "L2",
+      "max_nightly_cap": "680.00",
+      "breakfast_allowance": "68.00",
+      "max_commute_km": "6.00",
+      "require_free_cancel": true,
+      "effective_from": "2026-07-01T00:00:00+08:00",
+      "effective_to": "2027-01-01T00:00:00+08:00",
+      "interval_bounds": "[)"
+    },
+    {
+      "rule_id": "POL-T1-L3-2026",
+      "version": "2026.07",
+      "city_tier": "tier1",
+      "employee_grade": "L3",
+      "max_nightly_cap": "920.00",
+      "breakfast_allowance": "88.00",
+      "max_commute_km": "5.50",
+      "require_free_cancel": false,
+      "effective_from": "2026-01-01T00:00:00+08:00",
+      "effective_to": "2027-01-01T00:00:00+08:00",
+      "interval_bounds": "[)"
+    },
+    {
+      "rule_id": "POL-T2-L2-2026",
+      "version": "2026.07",
+      "city_tier": "tier2",
+      "employee_grade": "L2",
+      "max_nightly_cap": "520.00",
+      "breakfast_allowance": "50.00",
+      "max_commute_km": "7.00",
+      "require_free_cancel": true,
+      "effective_from": "2026-01-01T00:00:00+08:00",
+      "effective_to": "2027-01-01T00:00:00+08:00",
+      "interval_bounds": "[)"
+    }
+  ]
+}

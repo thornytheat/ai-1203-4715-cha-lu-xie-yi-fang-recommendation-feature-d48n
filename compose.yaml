@@ -1,0 +1,18 @@
+services:
+  hotel-corporate-features:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18334:8000"
+    environment:
+      HCF_HOST: "0.0.0.0"
+      HCF_PORT: "8000"
+      HCF_DATA_DIR: "/app/var/data"
+      HCF_CONFIG_DIR: "/app/configs"
+    volumes:
+      - hcf_data:/app/var/data
+    restart: unless-stopped
+
+volumes:
+  hcf_data:

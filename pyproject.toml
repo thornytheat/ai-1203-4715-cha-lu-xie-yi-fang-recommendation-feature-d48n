@@ -1,0 +1,17 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hotel-corporate-features"
+version = "1.0.0"
+description = "Corporate travel negotiated hotel room feature compatibility, fallback, calibration, and audit engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+hotel-corporate-features = "hotel_corporate_features.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}

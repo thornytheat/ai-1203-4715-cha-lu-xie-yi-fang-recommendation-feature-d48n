@@ -1,0 +1,38 @@
+{
+  "booking_request": {
+    "request_id": "REQ-SHA-20261118-EMPTY",
+    "employee_id": "EMP-31004",
+    "department_code": "LEGAL-COMP",
+    "city_code": "SHA",
+    "city_tier": "tier1",
+    "district_code": "LUJIAZUI",
+    "employee_grade": "L2",
+    "booking_timestamp": "2026-11-18T14:00:00+08:00",
+    "nights": 2,
+    "need_breakfast": true,
+    "require_vat_invoice": true
+  },
+  "candidate_hotels": [
+    {
+      "schema_version": "v2",
+      "hotel_id": "HTL-SHA-901",
+      "room_plan_id": "PLAN-LUX-OVERCAP",
+      "hotel_name": "陆家嘴超标奢华套房",
+      "city_code": "SHA",
+      "district_code": "LUJIAZUI",
+      "chain_group_code": "hilton_corp",
+      "property_star_rating": 5.0,
+      "contract_rate_cny": "1280.00",
+      "breakfast_tier": "executive",
+      "breakfast_addon_cny": "0.00",
+      "refund_policy_code": "free_anytime",
+      "commute_distance_km": 1.1,
+      "vat_invoice_supported": true,
+      "historical_fulfillment_rate": 0.97,
+      "base_compliance_logit": 2.2,
+      "historical_impression_position": 1,
+      "feature_updated_at": "2026-11-18T08:00:00+08:00",
+      "is_newly_signed": false
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.git/
+.gitignore
+.venv/
+venv/
+var/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+.pytest_cache/
+.mypy_cache/
+test-artifacts/
